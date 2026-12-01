@@ -79,6 +79,7 @@
 .dc-sec { margin-top: 18px; }
 .dc-upload { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--glass-line); }
 .dc-upload-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; align-items: end; }
+.dc-out { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #fde2e2; color: #9b1c1c; font-size: 0.72rem; font-weight: 700; }
 .dc-up { color: #1d7a46; font-weight: 700; }
 .dc-down { color: var(--red); font-weight: 700; }
 .dc-sec h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; text-transform: uppercase; letter-spacing: 0.04em; }

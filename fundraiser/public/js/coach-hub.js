@@ -49,7 +49,6 @@
       ["Aiyana Haynes", "/aiyanahaynes", "Recruiting site"],
       ["Kennedy Jeffress", "/kennedyjeffress", "Recruiting site"],
       ["Aliyna McCobb", "/aliynamccobb", "Recruiting site"],
-      ["Andrea Brady", "/andreabrady", "Recruiting site"],
       ["Catherine Bodway", "/catherinebodway", "Recruiting site"],
       ["Janiyla Owens", "/janiylaowens", "Recruiting site"],
       ["Maliya Lassiter", "/maliyalassiter", "Recruiting site"],

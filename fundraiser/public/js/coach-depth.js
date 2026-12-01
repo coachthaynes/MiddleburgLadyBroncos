@@ -20,7 +20,6 @@
     "Catherine Bodway": { primary: "PF", backups: ["C"], stats: { ppg: 2.7, reb: 3.2, ast: 0.2, stl: 0.4, blk: 0.7 } },
     "Savanna Padgett": { primary: "C", backups: [], stats: { ppg: 2.3, reb: 2.1, ast: 0.2, stl: 0.4, blk: 0.3 } },
     "Mikayla Burns": { primary: "PF", backups: ["SF"], stats: {} },
-    "Andrea Brady": { primary: "PF", backups: ["SF"], stats: { ppg: 1.3, reb: 1.5, ast: 0.2, stl: 0.1, blk: 0 } },
   };
 
   let players = []; // { name, primary, backups, stats, gp, from, index, prevIndex, prevRank }
@@ -144,7 +143,7 @@
         return at < 0 ? null : { code, order: at + 1, of: list.length, role: p.primary === code ? "primary" : "backup" };
       }).filter(Boolean);
       const moved = p.prevIndex == null ? null : { places: p.prevRank - rank, index: Math.round((p.index - p.prevIndex) * 100) / 100 };
-      return { name: p.name, rank, of: ranked.length, spots, gp: p.gp, blend: !!p.blend, stats: p.stats, index: p.index, moved, why: plain(r.strengths), plan: r.plan.map(plain) };
+      return { name: p.name, rank, of: ranked.length, spots, gp: p.gp, blend: !!p.blend, out: p.out || "", stats: p.stats, index: p.index, moved, why: plain(r.strengths), plan: r.plan.map(plain) };
     });
     const body = { asOf: useMp() ? mp.current.asOf : "", basis: useMp() ? `This season's MaxPreps stats${mp.current.asOf ? `, as of ${prettyDate(mp.current.asOf)}` : ""}${players.some((p) => p.blend) ? `, mixed with last season until a player has ${BLEND_GAMES} games` : ""}` : "Last season's averages", players: entries };
     return body;
@@ -174,13 +173,16 @@
     }, 1500);
   }
 
+  const OUT_TEXT = { injured: "Injured, out", away: "Away" };
+  const outTag = (p) => (p.out ? ` <span class="dc-out">${OUT_TEXT[p.out] || "Out"}</span>` : "");
+
   function render() {
     players.forEach((p) => { p.index = indexOf(p.stats); });
     const ranked = players.slice().sort((a, b) => b.index - a.index || a.name.localeCompare(b.name));
     const rankOf = new Map(ranked.map((p, i) => [p.name, i + 1]));
 
     $("#dcBoard").innerHTML = ranked.map((p, i) => `<tr class="${i < 3 ? "dc-top" : ""}">
-      <td><b>${i + 1}</b></td><td><b>${esc(p.name)}</b></td><td>${esc(posLabel(p))}</td><td>${p.gp == null ? "" : `${p.gp}${p.blend ? "*" : ""}`}</td>
+      <td><b>${i + 1}</b></td><td><b>${esc(p.name)}</b>${outTag(p)}</td><td>${esc(posLabel(p))}</td><td>${p.gp == null ? "" : `${p.gp}${p.blend ? "*" : ""}`}</td>
       <td>${f1(p.stats.ppg)}</td><td>${f1(p.stats.reb)}</td><td>${f1(p.stats.ast)}</td><td>${f1(p.stats.stl)}</td><td>${f1(p.stats.blk)}</td>
       <td><b>${f2(p.index)}</b></td><td>${changeText(p, i + 1)}</td></tr>`).join("");
     // The Change column only means something with two MaxPreps uploads.
@@ -190,7 +192,7 @@
       const list = ranked.filter((p) => p.primary === code || p.backups.includes(code));
       return `<div class="dc-pos"><h4>${esc(label)} (${code})</h4><table>
         <thead><tr><th>Ord</th><th>Player</th><th>Role</th><th>Index</th></tr></thead>
-        <tbody>${list.length ? list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}</td>
+        <tbody>${list.length ? list.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.name)}${outTag(p)}</td>
           <td><span class="dc-role ${p.primary === code ? "primary" : ""}">${p.primary === code ? "Primary" : "Backup"}</span></td><td>${f2(p.index)}</td></tr>`).join("")
           : '<tr><td colspan="4" class="muted">No players listed here</td></tr>'}</tbody></table></div>`;
     }).join("");
@@ -209,6 +211,7 @@
       <td><b>${esc(p.name)}</b></td>
       <td><select class="gselect" data-primary><option value="">Not set</option>${POS.map(([c]) => `<option${c === p.primary ? " selected" : ""}>${c}</option>`).join("")}</select></td>
       <td><div class="dc-backs">${POS.map(([c]) => `<label><input type="checkbox" data-backup="${c}"${p.backups.includes(c) ? " checked" : ""}${c === p.primary ? " disabled" : ""}> ${c}</label>`).join("")}</div></td>
+      <td><select class="gselect" data-out><option value="">Playing</option><option value="injured"${p.out === "injured" ? " selected" : ""}>Injured, out</option><option value="away"${p.out === "away" ? " selected" : ""}>Away</option></select></td>
     </tr>`).join("");
 
     const fromElevate = players.filter((p) => p.from === "elevate").length;
@@ -249,7 +252,7 @@
           ? Object.fromEntries(Object.keys(W).map((k) => [k, num(e.season[k])]))
           : Object.fromEntries(Object.keys(W).map((k) => [k, num(def.stats[k])]));
         lastSeason.set(p.name, { stats, from: e && e.season ? "elevate" : "report" });
-        return { name: p.name, primary: pos.primary || "", backups: (pos.backups || []).filter((b) => b !== pos.primary), stats, from: e && e.season ? "elevate" : "report" };
+        return { name: p.name, primary: pos.primary || "", backups: (pos.backups || []).filter((b) => b !== pos.primary), out: pos.out || "", stats, from: e && e.season ? "elevate" : "report" };
       });
       applySource();
       render();
@@ -333,7 +336,9 @@
     if (!file) return;
     $("#dcPreview").innerHTML = '<p class="muted" style="font-size:.85rem;margin:8px 0 0">Reading the PDF...</p>';
     try {
-      const read = MaxPrepsStats.parse(await AM.pdfToText(file));
+      const text = await AM.pdfToText(file);
+      if (!/[a-z]{3}/i.test(text)) throw new Error("This PDF is a picture of the page with no text in it, so it can't be read. On MaxPreps open the team Stats page (season stats), choose Print, save it as a PDF and upload that one. Single game reports printed as pictures won't work.");
+      const read = MaxPrepsStats.parse(text);
       if (!read.players.length) throw new Error("No player stats were found in that PDF. Use the MaxPreps Print stats page saved as a PDF.");
       const names = players.map((p) => p.name);
       const matched = {}, notMatched = [];
@@ -390,7 +395,7 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(async () => {
       try {
-        await api("/api/coach/depth", { method: "PUT", body: { players: Object.fromEntries(players.map((p) => [p.name, { primary: p.primary, backups: p.backups }])) } });
+        await api("/api/coach/depth", { method: "PUT", body: { players: Object.fromEntries(players.map((p) => [p.name, { primary: p.primary, backups: p.backups, ...(p.out ? { out: p.out } : {}) }])) } });
         toast("Positions saved");
       } catch (e) { toast(e.message); }
     }, 400);
@@ -400,6 +405,7 @@
     if (!row) return;
     const p = players.find((x) => x.name === row.dataset.name);
     if (e.target.matches("[data-primary]")) { p.primary = e.target.value; p.backups = p.backups.filter((b) => b !== p.primary); }
+    if (e.target.matches("[data-out]")) p.out = e.target.value;
     if (e.target.matches("[data-backup]")) {
       const c = e.target.dataset.backup;
       p.backups = e.target.checked ? [...p.backups, c] : p.backups.filter((b) => b !== c);

@@ -142,6 +142,19 @@ const MIGRATIONS: { id: string; run: (c: HomeRecord["content"]) => boolean }[] =
     },
   },
   {
+    // Andrea Brady left the team (December 2026).
+    id: "2026-12-andrea-brady-quit",
+    run: (c) => {
+      let changed = false;
+      for (const k of Object.keys(c.rosterExtras || {})) if (/^andrea brady$/i.test(k.trim())) { delete c.rosterExtras[k]; changed = true; }
+      const before = (c.spotlights || []).length;
+      c.spotlights = (c.spotlights || []).filter((s) => !/^andrea brady$/i.test(String(s.name || "").trim()));
+      const sl = (c as any).shortLinks;
+      if (sl && sl["Andrea Brady"]) { delete sl["Andrea Brady"]; changed = true; }
+      return changed || c.spotlights.length !== before;
+    },
+  },
+  {
     // Mikayla Burns, #21, moves up to varsity. Her Elevate Her site gets added once she has one.
     id: "2026-11-varsity-mikayla-burns",
     run: (c) => {
@@ -222,7 +235,9 @@ export function cleanDepth(body: unknown) {
       const x = obj(v);
       const primary = POSITIONS.includes(String(x.primary)) ? String(x.primary) : "";
       const backups = list(x.backups, 4).map(String).filter((p, i, all) => POSITIONS.includes(p) && p !== primary && all.indexOf(p) === i);
-      return [str(name, 60), { primary, backups }];
+      // Out for now: "injured" or "away". She keeps her numbers and spot, with a tag.
+      const out = ["injured", "away"].includes(String(x.out)) ? String(x.out) : "";
+      return [str(name, 60), { primary, backups, ...(out ? { out } : {}) }];
     }).filter(([n]) => n)),
   };
 }
@@ -237,6 +252,19 @@ const DEPTH_MIGRATIONS: { id: string; run: (p: ReturnType<typeof cleanDepth>["pl
       k.backups = POSITIONS.filter((x) => x === "SG" || k.backups.includes(x));
       return true;
     },
+  },
+  {
+    // Kennedy Jeffress is injured (December 2026): she keeps her spot, tagged out.
+    id: "2026-12-kennedy-injured",
+    run: (p) => {
+      p["Kennedy Jeffress"] = { primary: "PG", backups: ["SG"], ...(p["Kennedy Jeffress"] || {}), out: "injured" };
+      return true;
+    },
+  },
+  {
+    // Andrea Brady left the team.
+    id: "2026-12-andrea-brady-off",
+    run: (p) => { if (!p["Andrea Brady"]) return false; delete p["Andrea Brady"]; return true; },
   },
   {
     // Mikayla Burns, new to varsity: power forward with backup minutes at small forward.
@@ -292,7 +320,34 @@ export function cleanDepthStats(body: unknown) {
   };
 }
 type DepthStats = ReturnType<typeof cleanDepthStats>;
+// Season totals through Nov 25, 2026 (5 games): the coach's 2 game MaxPreps Stat Report (Temple Christian and
+// Tocoi Creek) plus the Fort White, Lincoln Park and Valdosta game reports. Totals: pts, reb, ast, stl, blk.
+const THRU_NOV_25: Record<string, [number, number, number, number, number, number]> = {
+  //                  GP  pts reb ast stl blk
+  "Janiyla Owens":    [5, 37, 27, 14, 31, 2],
+  "Catherine Bodway": [5, 32, 26, 4, 3, 3],
+  "Sophia Butler":    [2, 22, 13, 2, 3, 0],
+  "Aliyna McCobb":    [5, 11, 6, 1, 9, 0],
+  "Kennedy Jeffress": [2, 27, 4, 5, 11, 0],
+  "Aiyana Haynes":    [4, 66, 25, 3, 11, 2],
+  "Mikayla Burns":    [5, 20, 16, 1, 7, 2],
+  "Nyla Parsons":     [5, 67, 16, 7, 10, 1],
+  "Savanna Padgett":  [5, 4, 10, 0, 1, 1],
+  "Maliya Lassiter":  [3, 12, 3, 2, 3, 0],
+};
+async function seedThruNov25() {
+  const MARK = "migrations/depthstats-thru-2026-11-25";
+  if (await db().get(MARK, { type: "text" })) return;
+  const old = ((await db().get(DEPTH_STATS_KEY, { type: "json" })) as { current: DepthStats | null; previous: DepthStats | null } | null) || { current: null, previous: null };
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const players = Object.fromEntries(Object.entries(THRU_NOV_25).map(([n, [gp, pts, reb, ast, stl, blk]]) => [n, { gp, ppg: r1(pts / gp), reb: r1(reb / gp), ast: r1(ast / gp), stl: r1(stl / gp), blk: r1(blk / gp) }]));
+  const current = { ...cleanDepthStats({ team: "Middleburg", season: "26-27", asOf: "2026-11-25", players }), rows: [] as unknown[] };
+  const previous = old.current && old.current.asOf !== "2026-11-25" ? old.current : old.previous;
+  await db().setJSON(DEPTH_STATS_KEY, { current, previous });
+  await db().set(MARK, new Date().toISOString());
+}
 export async function getDepthStats() {
+  await seedThruNov25();
   return ((await db().get(DEPTH_STATS_KEY, { type: "json" })) as { current: DepthStats | null; previous: DepthStats | null } | null) || { current: null, previous: null };
 }
 export async function saveDepthStats(body: unknown) {
@@ -321,7 +376,7 @@ export function cleanDepthSnapshot(body: unknown) {
     return {
       name: str(x.name, 60), rank: Math.round(num(x.rank)), of: Math.round(num(x.of)),
       spots: list(x.spots, 5).map((sp) => { const y = obj(sp); return { code: POSITIONS.includes(String(y.code)) ? String(y.code) : "", order: Math.round(num(y.order)), of: Math.round(num(y.of)), role: y.role === "primary" ? "primary" : "backup" }; }).filter((y) => y.code),
-      gp: x.gp == null ? null : Math.round(num(x.gp)), blend: !!x.blend,
+      gp: x.gp == null ? null : Math.round(num(x.gp)), blend: !!x.blend, out: ["injured", "away"].includes(String(x.out)) ? String(x.out) : "",
       stats: { ppg: num(st.ppg), reb: num(st.reb), ast: num(st.ast), stl: num(st.stl), blk: num(st.blk) }, index: num(x.index),
       moved: mv ? { places: Math.round(num(mv.places)), index: num(mv.index) } : null,
       why: str(x.why, 1200), plan: list(x.plan, 8).map((t) => str(t, 600)).filter(Boolean),
